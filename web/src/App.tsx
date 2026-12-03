@@ -23,6 +23,7 @@ export default function App() {
   const lastVideoTimeRef = useRef(-1);
   const wasPinchedRef = useRef(false);
   const smoothRef = useRef({ x: 0.5, y: 0.5 });
+  const pointerSocketRef = useRef<WebSocket | null>(null);
 
   const [status, setStatus] = useState<CameraStatus>("idle");
   const [error, setError] = useState("");
@@ -30,6 +31,66 @@ export default function App() {
   const [gesture, setGesture] = useState("Waiting for hand");
   const [clickCount, setClickCount] = useState(0);
   const [cursor, setCursor] = useState<CursorState>({ x: 50, y: 50, visible: false, pinched: false });
+  const [bridgeToken, setBridgeToken] = useState("");
+  const [pointerStatus, setPointerStatus] = useState<"disconnected" | "connecting" | "connected">("disconnected");
+  const [pointerMessage, setPointerMessage] = useState("Start the local companion on your Mac, then connect here.");
+
+  function sendPointerControl(x: number, y: number, leftDown: boolean) {
+    const socket = pointerSocketRef.current;
+    if (socket?.readyState === WebSocket.OPEN && socket.bufferedAmount < 8192) {
+      socket.send(JSON.stringify({ x, y, left_down: leftDown }));
+    }
+  }
+
+  function connectPointer() {
+    const token = bridgeToken.trim();
+    if (!token) {
+      setPointerMessage("Paste the one-time token shown in your Mac Terminal.");
+      return;
+    }
+    setPointerStatus("connecting");
+    setPointerMessage("Connecting to the local Mac companion…");
+    try {
+      const socket = new WebSocket("ws://127.0.0.1:8765");
+      pointerSocketRef.current = socket;
+      socket.onopen = () => {
+        socket.send(JSON.stringify({ type: "auth", token }));
+      };
+      socket.onmessage = (event) => {
+        try {
+          const message = JSON.parse(String(event.data)) as { type?: string; message?: string };
+          if (message.type === "ready") {
+            setPointerStatus("connected");
+            setPointerMessage("Connected. Your real Mac pointer will now follow your index finger when tracking is on.");
+          } else if (message.type === "error") {
+            setPointerMessage(message.message || "The local companion rejected the connection.");
+            setPointerStatus("disconnected");
+            socket.close();
+          }
+        } catch {
+          setPointerMessage("Received an unreadable response from the local companion.");
+        }
+      };
+      socket.onerror = () => {
+        setPointerMessage("Could not reach the Mac companion. Check that its Terminal window is still running and allow Loopback network access in Chrome.");
+      };
+      socket.onclose = () => {
+        if (pointerSocketRef.current === socket) pointerSocketRef.current = null;
+        setPointerStatus("disconnected");
+      };
+    } catch {
+      setPointerStatus("disconnected");
+      setPointerMessage("The browser could not open a connection to the local companion.");
+    }
+  }
+
+  function disconnectPointer() {
+    sendPointerControl(smoothRef.current.x, smoothRef.current.y, false);
+    pointerSocketRef.current?.close();
+    pointerSocketRef.current = null;
+    setPointerStatus("disconnected");
+    setPointerMessage("Disconnected. Your Mac pointer is no longer controlled by AirTouch Web.");
+  }
 
   function clearCanvas() {
     const canvas = canvasRef.current;
@@ -38,6 +99,7 @@ export default function App() {
   }
 
   function stopResources() {
+    sendPointerControl(smoothRef.current.x, smoothRef.current.y, false);
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
     frameRef.current = null;
     streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -132,6 +194,7 @@ export default function App() {
         const pinched = pinchDistance < 0.055;
         setCursor({ x: smooth.x * 100, y: smooth.y * 100, visible: true, pinched });
         setGesture(pinched ? "Pinch detected" : "Move index finger");
+        sendPointerControl(smooth.x, smooth.y, pinched);
         if (pinched && !wasPinchedRef.current) tryVirtualClick(smooth.x, smooth.y);
         wasPinchedRef.current = pinched;
       } else {
@@ -139,6 +202,7 @@ export default function App() {
         setHandDetected(false);
         setGesture("Show one hand to the camera");
         setCursor((current) => ({ ...current, visible: false, pinched: false }));
+        sendPointerControl(smoothRef.current.x, smoothRef.current.y, false);
         wasPinchedRef.current = false;
       }
     }
@@ -191,6 +255,7 @@ export default function App() {
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
     streamRef.current?.getTracks().forEach((track) => track.stop());
     landmarkerRef.current?.close();
+    pointerSocketRef.current?.close();
   }, []);
 
   const live = status === "live";
@@ -246,9 +311,31 @@ export default function App() {
         </aside>
       </section>
 
+      <section className="pointer-card">
+        <div className="interaction-heading">
+          <div><span className="mini-label">03 / MAC DESKTOP BRIDGE</span><h2>Control your actual Mac pointer</h2></div>
+          <span className={pointerStatus === "connected" ? "connection-badge connected" : "connection-badge"}>
+            <i className={pointerStatus === "connected" ? "dot live" : "dot"} />
+            {pointerStatus === "connected" ? "CONNECTED" : pointerStatus === "connecting" ? "CONNECTING" : "NOT CONNECTED"}
+          </span>
+        </div>
+        <p className="interaction-copy">Connect to the small Python companion running on this Mac. Once connected, your index finger moves the system cursor and a pinch presses/releases the left mouse button.</p>
+        <div className="bridge-controls">
+          <label className="token-field">
+            <span>ONE-TIME SESSION TOKEN</span>
+            <input type="password" value={bridgeToken} onChange={(event) => setBridgeToken(event.target.value)} placeholder="Paste token from Terminal" autoComplete="off" spellCheck={false} />
+          </label>
+          <button className="bridge-button" onClick={pointerStatus === "connected" ? disconnectPointer : connectPointer} disabled={pointerStatus === "connecting"}>
+            {pointerStatus === "connected" ? "Disconnect Mac" : pointerStatus === "connecting" ? "Connecting…" : "Connect Mac pointer"}
+          </button>
+        </div>
+        <p className={pointerStatus === "connected" ? "bridge-message success" : "bridge-message"}>{pointerMessage}</p>
+        <p className="bridge-safety">Security: the companion listens only on this Mac, checks this website's origin, and needs the session token. Pinch and release to click; holding a pinch acts like click-and-drag.</p>
+      </section>
+
       <section className="interaction-card">
         <div className="interaction-heading">
-          <div><span className="mini-label">03 / VIRTUAL DESKTOP</span><h2>Try your air cursor</h2></div>
+          <div><span className="mini-label">04 / IN-PAGE TEST</span><h2>Try your air cursor</h2></div>
           <span className="click-counter">{clickCount} {clickCount === 1 ? "click" : "clicks"}</span>
         </div>
         <p className="interaction-copy">Move your index finger to guide the green cursor. Pinch while the cursor is over the button to activate it.</p>
