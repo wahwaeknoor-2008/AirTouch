@@ -1,28 +1,28 @@
 # Installation
 
-These instructions target macOS on Apple Silicon (M-series) and Python 3.11.
+These instructions target macOS on Apple Silicon (M-series) and Python 3.13.
 
 ## Requirements
 
 - macOS 11 or newer on Apple Silicon for the prebuilt MediaPipe wheel used by the current dependency set.
-- Python 3.11 (recommended).
+- Python 3.13 (recommended for this setup).
 - A built-in or USB webcam.
 - A working internet connection for the first launch, which downloads the hand landmark model.
 
 Check your Python version:
 
 ```bash
-python3 --version
+python3.13 --version
 ```
 
-If you have multiple Python versions installed, use `python3.11` in the commands below.
+If you have multiple Python versions installed, use `python3.13` in the commands below.
 
 ## Install from a cloned repository
 
 ```bash
 git clone YOUR_REPOSITORY_URL
 cd AirTouch
-python3.11 -m venv .venv
+python3.13 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install -e ".[dev]"
