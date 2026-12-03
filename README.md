@@ -146,6 +146,7 @@ AirTouch/
 │   ├── installation.md
 │   └── macos_permissions.md
 ├── scripts/
+│   ├── test_cameras.py
 │   ├── download_model.py
 │   ├── run.sh
 │   └── setup.sh
@@ -168,6 +169,18 @@ AirTouch/
 ```
 
 ## Troubleshooting
+
+### The webcam stops returning frames or AirTouch selects the iPhone
+
+macOS may expose an iPhone using Continuity Camera as a camera device. To identify the MacBook's built-in camera:
+
+1. Close apps that may be using the camera (such as FaceTime, Photo Booth, Zoom, or browser video-call tabs).
+2. Run `python scripts/test_cameras.py`.
+3. Look at each preview. Press `N` or `Space` to test the next camera; press `Q` when you have identified the MacBook's built-in camera.
+4. Open `config.json` and change `"camera_index": 0` to the index you identified.
+5. Save the file and launch AirTouch again.
+
+If you do not want to use the iPhone as a webcam, turn off **Continuity Camera** on the iPhone under **Settings → General → AirPlay & Continuity → Continuity Camera**.
 
 ### The webcam does not open
 
