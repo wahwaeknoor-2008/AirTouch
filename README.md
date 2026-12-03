@@ -35,7 +35,7 @@ The MediaPipe model is downloaded the first time the application starts and stor
 ## Requirements
 
 - macOS on Apple Silicon (M-series recommended for this initial release).
-- Python 3.11 recommended. The package metadata allows Python 3.11–3.13.
+- Python 3.13 recommended for the macOS setup below. The package metadata allows Python 3.11–3.13.
 - A built-in or USB webcam.
 - An internet connection on first launch to download the hand landmark model.
 - Camera and Accessibility permissions for the terminal/editor that launches Python.
@@ -46,10 +46,10 @@ MediaPipe's current Python setup guide lists Apple Silicon macOS and Python 3.9�
 
 ### 1. Get the repository
 
-After creating an empty GitHub repository and uploading these files, clone it:
+Clone the AirTouch repository:
 
 ```bash
-git clone YOUR_REPOSITORY_URL
+git clone https://github.com/wahwaeknoor-2008/AirTouch.git
 cd AirTouch
 ```
 
@@ -57,10 +57,10 @@ Replace `YOUR_REPOSITORY_URL` with your actual GitHub clone URL.
 
 ### 2. Create a virtual environment and install dependencies
 
-Recommended Python 3.11 commands:
+Recommended Python 3.13 commands:
 
 ```bash
-python3.11 -m venv .venv
+python3.13 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install -e ".[dev]"
@@ -72,7 +72,7 @@ You can also use the setup script:
 ./scripts/setup.sh
 ```
 
-If your Python 3.11 executable has a different name, run the script with `PYTHON_BIN=/path/to/python`.
+If your Python 3.13 executable has a different name, run the script with `PYTHON_BIN=/path/to/python`.
 
 ### 3. Grant macOS permissions
 
