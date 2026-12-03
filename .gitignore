@@ -1,0 +1,28 @@
+# Python bytecode and environments
+__pycache__/
+*.py[cod]
+*.pyo
+.Python
+venv/
+.venv/
+env/
+
+# Packaging / test / lint output
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local configuration overrides and model files
+.env
+hand_landmarker.task
+models/*.task
+
+# OS / editor files
+.DS_Store
+.idea/
+.vscode/
+*.swp
