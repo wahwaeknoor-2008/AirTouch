@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-PYTHON_BIN="${PYTHON_BIN:-python3.11}"
+PYTHON_BIN="${PYTHON_BIN:-python3.13}"
 
 if ! command -v "$PYTHON_BIN" >/dev/null 2>&1; then
-  echo "Could not find $PYTHON_BIN. Install Python 3.11 or set PYTHON_BIN to your Python executable." >&2
+  echo "Could not find $PYTHON_BIN. Install Python 3.13 or set PYTHON_BIN to your Python executable." >&2
   exit 1
 fi
 
