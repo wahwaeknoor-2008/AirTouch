@@ -1,0 +1,5 @@
+# Python 3.11 is recommended for the first AirTouch release.
+mediapipe==1.2.3
+opencv-contrib-python>=4.10,<5
+numpy>=1.26,<3
+pynput>=1.8,<2
