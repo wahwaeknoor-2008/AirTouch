@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import platform
+
 
 class CursorController:
     """Control the desktop pointer using pynput."""
@@ -30,21 +32,41 @@ class CursorController:
 
     @staticmethod
     def _read_screen_size() -> tuple[int, int]:
-        """Read macOS logical desktop dimensions using the standard Tk interface."""
-        try:
-            import tkinter as tk
+        """Read screen dimensions without starting a Tk window on macOS.
 
-            root = tk.Tk()
-            root.withdraw()
-            width = int(root.winfo_screenwidth())
-            height = int(root.winfo_screenheight())
-            root.destroy()
-            if width > 0 and height > 0:
-                return width, height
-        except Exception:
-            pass
-        # A fallback is better than a crash; users can set their dimensions here
-        # if Tk is unavailable in their Python distribution.
+        Creating and destroying a Tk root just to read screen dimensions can
+        leave Tcl/Tk state behind and conflict with another GUI event loop.
+        Quartz provides the display bounds directly.
+        """
+        if platform.system() == "Darwin":
+            try:
+                import Quartz
+
+                bounds = Quartz.CGDisplayBounds(Quartz.CGMainDisplayID())
+                width = int(bounds.size.width)
+                height = int(bounds.size.height)
+                if width > 0 and height > 0:
+                    return width, height
+            except Exception:
+                # Keep a safe fallback if Quartz cannot query the display.
+                pass
+
+        # Use Tk only as a fallback on non-macOS platforms. The macOS path
+        # deliberately avoids creating a Tcl interpreter.
+        if platform.system() != "Darwin":
+            try:
+                import tkinter as tk
+
+                root = tk.Tk()
+                root.withdraw()
+                width = int(root.winfo_screenwidth())
+                height = int(root.winfo_screenheight())
+                root.destroy()
+                if width > 0 and height > 0:
+                    return width, height
+            except Exception:
+                pass
+
         return 1440, 900
 
     def move_to(self, position: tuple[int, int]) -> None:
