@@ -16,7 +16,8 @@ from urllib.parse import urlparse
 
 from websockets.sync.server import serve
 
-from airtouch.cursor_controller import CursorController
+from airtouch.mouse_backend import MouseButton, create_mouse_backend
+from airtouch.platform_utils import get_screen_size
 
 HOST = "127.0.0.1"
 PORT = 8765
@@ -56,12 +57,12 @@ def main() -> None:
     print("Press Ctrl+C here to stop the companion.\n")
 
     def handle_connection(connection) -> None:
-        # websockets validates the browser Origin during the WebSocket handshake.
         if not active_lock.acquire(blocking=False):
             connection.send(json.dumps({"type": "error", "message": "Another AirTouch session is already connected."}))
             return
 
-        mouse: CursorController | None = None
+        mouse = None
+        left_is_down = False
         try:
             try:
                 first = connection.recv(timeout=10)
@@ -74,7 +75,8 @@ def main() -> None:
                 connection.send(json.dumps({"type": "error", "message": "Invalid session token."}))
                 return
 
-            mouse = CursorController()
+            mouse = create_mouse_backend()
+            screen_width, screen_height = get_screen_size()
             connection.send(json.dumps({"type": "ready", "message": "Mac pointer control is connected."}))
             print("AirTouch Web connected. Move your hand to control the Mac pointer.")
 
@@ -88,19 +90,25 @@ def main() -> None:
                         continue
                     x = min(1.0, max(0.0, x))
                     y = min(1.0, max(0.0, y))
-                    px = round(x * max(0, mouse.screen_width - 1))
-                    py = round(y * max(0, mouse.screen_height - 1))
-                    mouse.move_to((px, py))
-                    mouse.set_left_button(left_down)
+                    px = round(x * max(0, screen_width - 1))
+                    py = round(y * max(0, screen_height - 1))
+                    mouse.set_position(px, py)
+
+                    if left_down and not left_is_down:
+                        mouse.press(MouseButton.LEFT)
+                        left_is_down = True
+                    elif not left_down and left_is_down:
+                        mouse.release(MouseButton.LEFT)
+                        left_is_down = False
                 except (TypeError, ValueError, json.JSONDecodeError):
                     continue
                 except Exception as exc:
                     print(f"Mouse-control error: {exc}", file=sys.stderr)
                     break
         finally:
-            if mouse is not None:
+            if mouse is not None and left_is_down:
                 try:
-                    mouse.release_all()
+                    mouse.release(MouseButton.LEFT)
                 except Exception:
                     pass
             print("AirTouch Web disconnected; mouse buttons released.")
