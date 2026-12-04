@@ -1,50 +1,126 @@
-# AirTouch Web: control the real Mac pointer
+# Connect AirTouch Web to your Mac
 
-AirTouch Web performs hand tracking in the browser. Browsers do not let a website move the operating system's pointer directly, so the Mac runs a small local companion that receives hand coordinates and uses AirTouch's existing `CursorController`.
+This guide lets you use the hosted AirTouch Web interface to move the cursor on **your own Mac**.
 
-## 1. Update the Mac project
+AirTouch Web performs hand tracking in the browser. A small Python companion runs on the same Mac and receives only normalized pointer coordinates and left-button state over a local WebSocket connection. The companion uses `pynput` to control that Mac's pointer.
 
-Open Terminal and run:
+**Each person runs their own companion on their own Mac.** The public website does not connect to the project author's computer, and you should never use or share another person's session token.
 
-```bash
-cd ~/AirTouch
-source .venv/bin/activate
+> **Current scope:** This bridge is documented for macOS. The native desktop app and the browser-based bridge are separate run modes. The Web bridge currently supports index-finger pointer movement and thumb/index pinch press-and-release (including click-and-drag); it does not expose every gesture supported by the native desktop app.
+
+## What you need
+
+- A Mac with a built-in or USB camera.
+- macOS and Python **3.10, 3.11, or 3.12** (3.12 recommended).
+- Git.
+- A current version of Google Chrome.
+- An internet connection for installing Python packages and loading the hosted web app's hand-tracking assets.
+
+If you need Python 3.12 and use Homebrew:
+
+~~~bash
+brew install python@3.12
+~~~
+
+## 1. Download the project and install the companion
+
+Open Terminal. Clone the repository and enter its folder:
+
+~~~bash
+git clone https://github.com/wahwaeknoor-2008/AirTouch.git
+cd AirTouch
+~~~
+
+Create a virtual environment and install the dependencies:
+
+~~~bash
+python3.12 -m venv venv
+source venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
 python -m pip install -e .
-```
+~~~
 
-This installs the `websockets` dependency used by the local companion.
+The editable install makes the local `airtouch` package importable by the companion. The requirements include the WebSocket server dependency.
 
-## 2. Start the local companion
+If you already have a local AirTouch clone, enter that folder, activate its environment, run `git pull`, then run the two install commands again:
 
-Use the exact HTTPS origin of your AirTouch Web deployment (no path and no trailing slash):
+~~~bash
+source venv/bin/activate
+python -m pip install -r requirements.txt
+python -m pip install -e .
+~~~
 
-```bash
-python scripts/web_bridge.py --origin https://YOUR-AIRTOUCH-DEPLOYMENT.vercel.app
-```
+## 2. Grant macOS Accessibility permission
 
-Replace the example domain with the exact domain shown in your browser's address bar. Keep this Terminal window open. The companion prints a one-time session token.
+The companion moves and clicks the real system pointer, so macOS must allow the app that runs it to control the computer.
 
-The companion binds only to `127.0.0.1`, validates the requesting website's Origin, accepts one connection at a time, and requires the one-time token. It is not exposed to your Wi-Fi network or the public internet.
+1. Open **System Settings → Privacy & Security → Accessibility**.
+2. Enable **Terminal** (or the terminal app you use).
+3. If it is not listed, use **+** to add it from Applications → Utilities.
+4. Quit Terminal completely with **Cmd+Q**, reopen it, return to the AirTouch folder, and activate the environment again.
 
-## 3. Connect from the website
+The browser will separately ask for camera permission when you start AirTouch Web. Allow camera access for the AirTouch website in Chrome.
 
-1. Open the deployed AirTouch Web page in Chrome.
-2. Allow camera access and start hand tracking.
-3. In **Mac Desktop Bridge**, paste the one-time token from Terminal.
-4. Click **Connect Mac pointer**. When Chrome asks for Loopback / Local network access, choose **Allow**.
-5. Move your index finger to move the actual Mac pointer. Pinch thumb and index finger to press the left mouse button; separate them to release it. Holding a pinch while moving performs click-and-drag.
+See [the full macOS permission guide](macos_permissions.md) for more help.
 
-## 4. macOS permission
+## 3. Start your local Mac companion
 
-The Terminal application running the companion must have **System Settings → Privacy & Security → Accessibility** permission. This is the same permission required by the original AirTouch desktop mouse controller. Quit and reopen Terminal after changing the permission.
+In Terminal, from the AirTouch project root with the virtual environment active, run:
 
-## Stop
+~~~bash
+python scripts/web_bridge.py --origin "https://air-touch-alpha.vercel.app"
+~~~
 
-Click **Disconnect Mac pointer**, stop the camera, or press `Ctrl+C` in the companion Terminal. The companion releases a held mouse button when the browser disconnects or the service stops.
+Use the exact HTTPS origin of the AirTouch website you opened. The default command above is for the public AirTouch deployment. If you are using a different deployment or a local development server, replace the origin with the exact supported HTTPS origin; do not add a page path, query string, or trailing slash.
+
+The companion prints a **one-time session token**. Leave this Terminal window open while you use AirTouch Web.
+
+**Keep the token private.** It authorizes a browser session to control your Mac. It is generated again each time the companion starts, so use the current token only.
+
+## 4. Connect the website to your Mac
+
+1. In Chrome, open [AirTouch Web](https://air-touch-alpha.vercel.app).
+2. Allow camera access when Chrome asks.
+3. Click **Start camera & tracking** and wait for the hand tracker to start.
+4. Scroll to **Mac Desktop Bridge**.
+5. Paste the one-time token printed in your Mac's Terminal into **One-Time Session Token**.
+6. Click **Connect Mac pointer**.
+7. If Chrome asks to allow the website to access the local network or loopback connection, choose **Allow**.
+
+When the bridge reports **CONNECTED**, point with your index finger to move your Mac pointer. Touch your thumb and index fingertip together to press the left mouse button; separate them to release it. Holding the pinch while moving performs click-and-drag.
+
+The browser's camera processing stays in the browser. The local bridge receives pointer coordinates and the left-button state; it does not receive camera frames or video.
+
+## 5. Disconnect safely
+
+- Click **Disconnect Mac pointer** on the website when you are finished.
+- Stop the camera session.
+- Press **Ctrl+C** in the Terminal window running the companion.
+
+The companion releases a held left mouse button when the browser disconnects or the companion stops.
+
+## Security and privacy notes
+
+- The companion listens on **127.0.0.1:8765** only. It is not intended to be reachable from other devices on your Wi-Fi network or the public internet.
+- The companion accepts connections only from the exact website origin supplied with `--origin`.
+- A fresh random one-time token is required for each companion run.
+- Only one browser session can control the Mac at a time.
+- Do not post, commit, screenshot, or send your token to anyone. Do not expose port 8765 through your router or firewall.
+- Only connect when you trust the website whose origin you supplied. While connected, that page can move your pointer and press/release the left mouse button.
 
 ## Troubleshooting
 
-- **Connection refused:** confirm the companion is running in Terminal and that the port 8765 is not already occupied.
-- **Origin rejected:** rerun the companion with the exact Vercel origin from the browser address bar.
-- **Loopback permission denied:** in Chrome, open the website's Site settings and allow Local network / Loopback access, then reload the website.
-- **Pointer does not move:** verify Terminal has Accessibility permission and that the website reports **CONNECTED**. The camera and hand tracker must also be running.
+| Problem | What to check |
+|---|---|
+| `ModuleNotFoundError: websockets` | Activate the environment and run `python -m pip install -r requirements.txt`. |
+| `ModuleNotFoundError: airtouch` | From the repository root, run `python -m pip install -e .` in the active environment. |
+| Connection refused | Make sure the companion is still running in Terminal. Check whether another process is already using port 8765. |
+| Invalid session token | Copy the complete, current token from the Terminal window. Restarting the companion creates a new token. |
+| Origin rejected | Stop the companion and restart it with the exact HTTPS origin shown in Chrome's address bar, without a path or trailing slash. |
+| Chrome cannot reach the local companion | Allow the website's Local network / Loopback access in Chrome when prompted, then reload the page and reconnect. |
+| Website cannot see the hand | Allow camera access for the site in Chrome and close other apps that may be using the camera. |
+| Website says connected, but pointer does not move | Confirm **Accessibility** is enabled for the Terminal app that started the companion. Also make sure the camera session is active and a hand is detected. |
+| Port 8765 is already in use | Stop the other AirTouch companion process before starting another one. |
+
+For the native desktop app (which uses its own camera and gesture pipeline), see the [main installation guide](installation.md).
