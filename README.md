@@ -2,11 +2,13 @@
 
 **Control your computer with the movement of your fingers.**
 
-AirTouch is a webcam-based air mouse. It watches your hand through your laptop's built-in camera and lets you
-move the cursor, click, drag, right-click and scroll with finger gestures - no touchpad or mouse needed.
-Everything runs locally on your computer.
+AirTouch is a gesture-controlled air mouse with two ways to try it: a native desktop app and a browser-based Web interface.
+The desktop app processes your camera feed locally and can move, click, drag, right-click and scroll on your Mac.
+The Web interface performs hand tracking in your browser; an optional local Python companion lets it control the pointer
+on **your own Mac**. Each person runs their own companion - the hosted website does not connect to the project author's computer.
 
-> **Status:** Version 1.0, macOS first. Windows and Linux are on the [roadmap](#future-development-roadmap).
+> **Status:** Version 1.0, macOS first. The Web pointer companion currently targets macOS. Windows and Linux support are on the
+> [roadmap](#future-development-roadmap).
 > Gesture thresholds are tuned from hand geometry and every hand and room is a little different, so expect to spend a few
 > minutes tuning them - see [Tuning](#tuning-your-experience).
 
@@ -21,16 +23,17 @@ Everything runs locally on your computer.
 5. [Project structure](#project-structure)
 6. [Installation](#installation)
 7. [Starting AirTouch](#starting-airtouch)
-8. [Gesture reference](#gesture-reference)
-9. [The preview window](#the-preview-window)
-10. [macOS permissions](#macos-permissions)
-11. [Configuration](#configuration)
-12. [Tuning your experience](#tuning-your-experience)
-13. [Safety and privacy](#safety-and-privacy)
-14. [Running the tests](#running-the-tests)
-15. [Troubleshooting](#troubleshooting)
-16. [Future development roadmap](#future-development-roadmap)
-17. [Contributing and license](#contributing-and-license)
+8. [AirTouch Web companion](#airtouch-web-companion)
+9. [Gesture reference](#gesture-reference)
+10. [The preview window](#the-preview-window)
+11. [macOS permissions](#macos-permissions)
+12. [Configuration](#configuration)
+13. [Tuning your experience](#tuning-your-experience)
+14. [Safety and privacy](#safety-and-privacy)
+15. [Running the tests](#running-the-tests)
+16. [Troubleshooting](#troubleshooting)
+17. [Future development roadmap](#future-development-roadmap)
+18. [Contributing and license](#contributing-and-license)
 
 ---
 
@@ -47,6 +50,7 @@ Everything runs locally on your computer.
 - **Safe** - mouse buttons are always released on exit, pause, hand loss, camera loss and crashes.
 - **Private** - no video is saved or uploaded; frames are processed in memory only.
 - **`--dry-run` mode** - try everything without touching your real mouse.
+- **Browser-to-Mac companion** - connect the hosted AirTouch Web interface to your own Mac with a local, token-protected WebSocket companion. See [Connect AirTouch Web to your Mac](docs/web_pointer_bridge.md).
 - **Tested** - unit tests that need no webcam, plus a full-pipeline test with fake hardware.
 
 ## How AirTouch works
@@ -93,10 +97,12 @@ More detail: [docs/architecture.md](docs/architecture.md).
 | **MediaPipe Tasks** (`HandLandmarker`) | Real-time hand landmark detection (the modern Tasks API, not the retired `mp.solutions.hands`) |
 | **NumPy** | Landmark arrays and coordinate maths |
 | **pynput** | Moves the cursor, presses buttons, scrolls |
+| **websockets** | Local WebSocket server used by the optional browser-to-Mac companion |
 
 Pinned dependency set (see `requirements.txt`): `mediapipe 0.10.21`, `numpy 1.26.4`, `opencv-contrib-python 4.11.0.86`,
-`pynput >= 1.7.7`. This is the combination that MediaPipe 0.10.21 resolves to on Python 3.12. If you hit an install
-problem on your machine, please open an issue with your Python version and the error text.
+`pynput >= 1.7.7`, and `websockets >= 14, < 17` for the Web companion. This is the combination that MediaPipe 0.10.21
+resolves to on Python 3.12. If you hit an install problem on your machine, please open an issue with your Python version
+and the error text.
 
 > **Why `opencv-contrib-python` and not `opencv-python`?** MediaPipe already depends on the contrib build. Both packages
 > provide the same `cv2` module, and installing them side by side causes confusing import errors. The contrib build is a
@@ -183,10 +189,12 @@ AirTouch/
 |
 |-- scripts/
 |   |-- setup.sh               one-command setup
-|   `-- run.sh                 start using the venv
+|   |-- web_bridge.py          local companion for the browser edition
+|   `-- run.sh                 start the desktop app using the venv
 |
 |-- docs/
 |   |-- installation.md
+|   |-- web_pointer_bridge.md  connect the Web app to your own Mac
 |   |-- macos_permissions.md
 |   |-- configuration.md
 |   `-- architecture.md
@@ -223,6 +231,7 @@ source venv/bin/activate
 # 3. Install the dependencies
 python -m pip install --upgrade pip
 pip install -r requirements.txt
+python -m pip install -e .       # install the local package for app and bridge scripts
 
 # 4. Download the hand model (about 8 MB, one time)
 python air_mouse.py --download-model
@@ -258,6 +267,25 @@ python air_mouse.py -v                     # extra debug output
 ```
 
 **To quit:** click the AirTouch window and press **Q** or **ESC**, or press **Ctrl+C** in the Terminal.
+
+## AirTouch Web companion
+
+Want to try the browser edition and control the pointer on your own Mac? Open the
+[AirTouch Web demo](https://air-touch-alpha.vercel.app), then run the small local companion on that same Mac.
+The companion prints a one-time token that you paste into the page's **Mac Desktop Bridge** panel.
+
+~~~bash
+source venv/bin/activate
+python scripts/web_bridge.py --origin "https://air-touch-alpha.vercel.app"
+~~~
+
+The companion needs macOS **Accessibility** permission for the Terminal app. The browser separately needs **Camera**
+permission and may ask for Local network / Loopback access. It listens on `127.0.0.1` only, checks the exact website
+origin, and requires the one-time token. Never share or publish that token.
+
+Follow the complete [step-by-step Web companion guide](docs/web_pointer_bridge.md) before connecting. The Web bridge
+currently supports index-finger cursor movement and thumb/index pinch press-and-release, including click-and-drag.
+The native desktop app has the broader gesture set documented below.
 
 ## Gesture reference
 
@@ -311,14 +339,18 @@ Keys (click the preview window first):
 
 ## macOS permissions
 
-AirTouch needs two permissions, given to the app you start it from (Terminal, iTerm, VS Code...):
+For the **native desktop app**, grant Camera and Accessibility permission to the app that starts AirTouch (Terminal,
+iTerm, VS Code, etc.).
 
-- **Camera** - *System Settings > Privacy & Security > Camera*
-- **Accessibility** - *System Settings > Privacy & Security > Accessibility* (so AirTouch may move the mouse)
+For the **Web edition**:
 
-After switching a permission on, **quit the terminal app completely (Cmd+Q) and reopen it**. AirTouch checks the
-Accessibility permission at start-up and explains what to do if it is missing. Step-by-step help:
-[docs/macos_permissions.md](docs/macos_permissions.md).
+- **Camera** - grant permission to the browser for the AirTouch website.
+- **Accessibility** - grant permission to the Terminal app running `scripts/web_bridge.py`, so the companion can move
+  and click the system pointer.
+
+After changing Accessibility permission, **quit the terminal app completely (Cmd+Q) and reopen it**. Step-by-step help:
+[docs/macos_permissions.md](docs/macos_permissions.md). The [Web companion guide](docs/web_pointer_bridge.md) has the
+browser-specific connection steps.
 
 ## Configuration
 
@@ -371,9 +403,13 @@ Start with the **live keys** in the preview window, then copy values you like in
 
 **Privacy**
 
-- Camera frames are processed **locally** and held in memory only for the moment they are analysed.
-- AirTouch **never saves or uploads** video or images.
-- The only network access is the one-time download of the open hand model from Google's model storage.
+- **Native desktop app:** camera frames are processed locally and held in memory only for the moment they are analysed.
+  AirTouch does not save or upload video or images. The hand landmark model is downloaded separately from Google's model storage.
+- **Web edition:** hand tracking runs in the browser. The browser loads the hand-tracking code and model from their configured
+  CDN/model hosts; camera frames are not sent to the local companion. Only normalized pointer coordinates and the
+  left-button state are sent to the companion over the local WebSocket connection.
+- The local companion listens on `127.0.0.1:8765`, checks the configured website origin, and requires a newly generated
+  one-time token. Do not share the token or expose the companion port to your network.
 
 ## Running the tests
 
@@ -395,6 +431,7 @@ validation, model download handling, and the whole app loop with fake hardware.
 | `No matching distribution found for mediapipe` or NumPy build errors during install | Your Python is too new. Use 3.10 - 3.12: `brew install python@3.12`, then `python3.12 -m venv venv`. |
 | `Could not open camera number 0` / no pictures | Grant **Camera** permission to your terminal app, then Cmd+Q and reopen it. Close FaceTime/Zoom/browsers that use the camera. Try `--camera 1`. See [docs/macos_permissions.md](docs/macos_permissions.md). |
 | Preview works but the **cursor does not move** | Grant **Accessibility** permission to your terminal app, then Cmd+Q and reopen it. |
+| AirTouch Web cannot connect to the Mac | Follow [Web companion troubleshooting](docs/web_pointer_bridge.md#troubleshooting): check that the bridge is running, the origin matches exactly, and Chrome has Loopback / Local network access. |
 | `CERTIFICATE_VERIFY_FAILED` while downloading the model | Python from python.org: run `Install Certificates.command` in `/Applications/Python 3.x/`. Or download the model by hand using the link in the error message and put it in `models/`. |
 | `NO HAND DETECTED` even though your hand is visible | Improve the lighting, hold your hand at arm's length facing the camera, or lower `tracking.min_detection_confidence` to 0.5. |
 | Cursor moves the wrong way left/right | Make sure `camera.mirror` is `true` (the default). |
