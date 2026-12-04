@@ -52,9 +52,11 @@ source venv/bin/activate         # your prompt now starts with (venv)
 
 python -m pip install --upgrade pip
 pip install -r requirements.txt
+python -m pip install -e .       # make the local airtouch package available to companion scripts
 ```
 
 Every time you open a **new** Terminal window you must run `source venv/bin/activate` again.
+The editable install is required by the optional [AirTouch Web Mac companion](web_pointer_bridge.md).
 
 ### Shortcut
 
