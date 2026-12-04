@@ -7,7 +7,8 @@
 #   1. find a supported Python (3.12, 3.11 or 3.10),
 #   2. create a virtual environment in ./venv,
 #   3. install the dependencies from requirements.txt,
-#   4. download the hand model.
+#   4. install AirTouch in editable mode so local scripts can import it,
+#   5. download the hand model.
 set -euo pipefail
 
 # Always work from the repository root, wherever the script is started from.
@@ -50,6 +51,7 @@ source venv/bin/activate
 echo "==> Installing dependencies (this can take a few minutes the first time)..."
 python -m pip install --upgrade pip
 pip install -r requirements.txt
+pip install -e .
 
 echo "==> Downloading the hand tracking model..."
 python air_mouse.py --download-model
@@ -62,6 +64,9 @@ Next steps:
   1. Activate the environment in every new terminal:   source venv/bin/activate
   2. Try it safely first (does not touch your mouse):  python air_mouse.py --dry-run
   3. Run it for real:                                  python air_mouse.py
+  4. Connect the Web app to this Mac:                  see docs/web_pointer_bridge.md
 
-The first real run needs two macOS permissions - see docs/macos_permissions.md
+The desktop app needs Camera and Accessibility permissions. The Web companion needs
+Accessibility for Terminal and Camera permission for your browser.
+See docs/macos_permissions.md and docs/web_pointer_bridge.md.
 MSG
