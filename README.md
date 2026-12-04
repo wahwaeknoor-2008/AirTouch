@@ -2,254 +2,427 @@
 
 **Control your computer with the movement of your fingers.**
 
-AirTouch is an experimental webcam-based air mouse. It uses MediaPipe hand landmarks to track your index finger and translate a small set of hand gestures into desktop mouse actions. The first release is aimed at macOS and is designed to be extended over time.
+AirTouch is a webcam-based air mouse. It watches your hand through your laptop's built-in camera and lets you
+move the cursor, click, drag, right-click and scroll with finger gestures - no touchpad or mouse needed.
+Everything runs locally on your computer.
 
-> **Project status:** early prototype (v0.1.0). The gesture thresholds and camera placement may need adjustment for your lighting, hand size, camera angle, and display.
+> **Status:** Version 1.0, macOS first. Windows and Linux are on the [roadmap](#future-development-roadmap).
+> Gesture thresholds are tuned from hand geometry and every hand and room is a little different, so expect to spend a few
+> minutes tuning them - see [Tuning](#tuning-your-experience).
 
-## Features in v0.1.0
+---
 
-| Gesture | Action |
-| --- | --- |
-| Move your index fingertip | Move the cursor |
-| Pinch thumb + index finger | Left click; keep pinched to drag |
-| Pinch thumb + middle finger while index is extended | Right click once |
-| Extend index + middle fingers while folding ring + pinky | Scroll vertically |
-| Close all four fingers into a fist | Pause cursor control |
-| Press `Space` in the preview | Toggle pause/resume |
-| Press `Q` or `Esc` in the preview | Quit |
+## Table of contents
 
-**Click and drag behavior:** AirTouch presses the left mouse button while the thumb/index pinch is held. Releasing the pinch releases the button. A short pinch therefore behaves like a click; moving while holding the pinch behaves like drag-and-drop.
+1. [Features](#features)
+2. [How AirTouch works](#how-airtouch-works)
+3. [Technology stack](#technology-stack)
+4. [Architecture overview](#architecture-overview)
+5. [Project structure](#project-structure)
+6. [Installation](#installation)
+7. [Starting AirTouch](#starting-airtouch)
+8. [Gesture reference](#gesture-reference)
+9. [The preview window](#the-preview-window)
+10. [macOS permissions](#macos-permissions)
+11. [Configuration](#configuration)
+12. [Tuning your experience](#tuning-your-experience)
+13. [Safety and privacy](#safety-and-privacy)
+14. [Running the tests](#running-the-tests)
+15. [Troubleshooting](#troubleshooting)
+16. [Future development roadmap](#future-development-roadmap)
+17. [Contributing and license](#contributing-and-license)
 
-## How it works
+---
 
-1. OpenCV reads frames from the webcam.
-2. AirTouch mirrors the camera preview (by default) so movement feels natural.
-3. MediaPipe Tasks Hand Landmarker detects 21 hand landmarks locally on the computer.
-4. The gesture recognizer classifies the current hand pose.
-5. The coordinate mapper maps the index fingertip to the desktop display.
-6. A smoothing filter reduces cursor jitter.
-7. `pynput` sends mouse movement, click, drag, and scroll events to macOS.
+## Features
 
-The MediaPipe model is downloaded the first time the application starts and stored in `~/.cache/airtouch/models/`. It is not committed to Git. Camera frames are processed locally by AirTouch and are not saved by this application.
+- **Finger cursor** - your index fingertip moves the cursor, with adaptive smoothing against jitter.
+- **Pinch to click** - thumb + index finger = left click.
+- **Pinch and hold to drag** - hold the pinch and move your hand to drag and drop.
+- **Right click** - thumb + middle finger, with clear priority rules so it never fights the left click.
+- **Air scrolling** - raise index + middle fingers and move your hand up or down.
+- **Fist to pause** - close your hand to freeze everything, open it to resume.
+- **Live preview** - camera feed, hand skeleton, tracked fingertip, gesture, status, cursor state and FPS.
+- **Adjustable** - sensitivity, smoothing, pinch threshold, scroll speed, camera resolution, mirroring.
+- **Safe** - mouse buttons are always released on exit, pause, hand loss, camera loss and crashes.
+- **Private** - no video is saved or uploaded; frames are processed in memory only.
+- **`--dry-run` mode** - try everything without touching your real mouse.
+- **Tested** - unit tests that need no webcam, plus a full-pipeline test with fake hardware.
 
-## Requirements
+## How AirTouch works
 
-- macOS on Apple Silicon (M-series recommended for this initial release).
-- Python 3.13 recommended for the macOS setup below. The package metadata allows Python 3.11–3.13.
-- A built-in or USB webcam.
-- An internet connection on first launch to download the hand landmark model.
-- Camera and Accessibility permissions for the terminal/editor that launches Python.
+Every camera frame goes through the same pipeline:
 
-MediaPipe's current Python setup guide lists Apple Silicon macOS and Python 3.9–3.14 as supported for Tasks. AirTouch's project configuration is intentionally narrower and targets Python 3.11–3.13 for a reproducible first release.
+```
+ Webcam frame
+      |
+      v
+ 1. MediaPipe HandLandmarker finds 21 landmarks on your hand
+      |
+      +--> 2. Index fingertip position --> mapped to screen pixels --> smoothed
+      |
+      +--> 3. Gesture recognizer looks at the finger shapes and distances
+                 (fist? pinch? peace sign?)  and debounces the result
+      |
+      v
+ 4. Cursor controller turns "gesture + pointer" into mouse actions
+      |
+      v
+ 5. pynput moves the real cursor, clicks and scrolls   (+ the preview shows what happened)
+```
 
-## Installation on macOS
+A few ideas make it feel natural:
 
-### 1. Get the repository
+- **Active region.** You do not have to reach the edge of the camera picture to reach the edge of your screen.
+  The grey rectangle in the preview is the part of the image that is stretched over your whole screen.
+- **Palm-relative distances.** "Fingers touching" is measured relative to the size of your palm, so it works the same
+  near or far from the camera.
+- **Hysteresis + debouncing.** A pinch is easier to keep than to start, and a new gesture must last a few frames, so a
+  single noisy frame never causes a click.
+- **Click anchoring.** Squeezing your fingers makes the fingertip wobble, so when a pinch is recognised the cursor
+  rewinds a fraction of a second to where you were aiming.
 
-Clone the AirTouch repository:
+More detail: [docs/architecture.md](docs/architecture.md).
+
+## Technology stack
+
+| Technology | What it does here |
+|------------|-------------------|
+| **Python 3.10 - 3.12** (3.12 recommended) | Main language |
+| **OpenCV** (`opencv-contrib-python`) | Webcam access, frame processing, the preview window |
+| **MediaPipe Tasks** (`HandLandmarker`) | Real-time hand landmark detection (the modern Tasks API, not the retired `mp.solutions.hands`) |
+| **NumPy** | Landmark arrays and coordinate maths |
+| **pynput** | Moves the cursor, presses buttons, scrolls |
+
+Pinned dependency set (see `requirements.txt`): `mediapipe 0.10.21`, `numpy 1.26.4`, `opencv-contrib-python 4.11.0.86`,
+`pynput >= 1.7.7`. This is the combination that MediaPipe 0.10.21 resolves to on Python 3.12. If you hit an install
+problem on your machine, please open an issue with your Python version and the error text.
+
+> **Why `opencv-contrib-python` and not `opencv-python`?** MediaPipe already depends on the contrib build. Both packages
+> provide the same `cv2` module, and installing them side by side causes confusing import errors. The contrib build is a
+> superset, so everything you would use from `opencv-python` is there.
+
+## Architecture overview
+
+```mermaid
+flowchart LR
+    CAM[Camera] --> TRK[HandTracker<br/>MediaPipe Tasks]
+    TRK --> GR[GestureRecognizer]
+    TRK --> MAP[CoordinateMapper] --> SM[PointSmoother]
+    GR --> CC[CursorController]
+    SM --> CC
+    CC --> MB[MouseBackend<br/>pynput / dry-run]
+    CC --> OV[Preview overlay]
+    CAM --> OV
+```
+
+| Responsibility | Module |
+|----------------|--------|
+| Camera handling | `camera.py` |
+| Hand tracking | `hand_tracker.py`, `landmarks.py`, `model_manager.py` |
+| Gesture recognition | `gesture_recognizer.py` |
+| Cursor control | `cursor_controller.py`, `mouse_backend.py` |
+| Coordinate mapping | `coordinate_mapper.py` |
+| Cursor smoothing | `smoothing.py` |
+| Configuration | `config.py` |
+| Preview window | `overlay.py`, `hud.py` |
+| Application entry point | `app.py`, `cli.py`, `air_mouse.py` |
+
+## Project structure
+
+```
+AirTouch/
+|-- README.md                  <- you are here
+|-- LICENSE                    MIT
+|-- CHANGELOG.md
+|-- CONTRIBUTING.md
+|-- pyproject.toml             package metadata, pytest settings
+|-- requirements.txt           runtime dependencies (pinned, known to work together)
+|-- requirements-dev.txt       + pytest
+|-- .python-version            3.12
+|-- .gitignore
+|-- air_mouse.py               start the app:  python air_mouse.py
+|
+|-- src/airtouch/
+|   |-- __init__.py            version number
+|   |-- __main__.py            python -m airtouch
+|   |-- app.py                 main loop, wires everything together
+|   |-- cli.py                 command-line options
+|   |-- camera.py              webcam access
+|   |-- hand_tracker.py        MediaPipe HandLandmarker
+|   |-- landmarks.py           landmark names + HandLandmarks container
+|   |-- gesture_recognizer.py  pose helpers + gesture recogniser
+|   |-- coordinate_mapper.py   camera -> screen coordinates
+|   |-- smoothing.py           jitter removal
+|   |-- cursor_controller.py   gestures -> mouse actions (state machine)
+|   |-- mouse_backend.py       real (pynput) and dry-run mouse
+|   |-- overlay.py             preview window drawing
+|   |-- hud.py                 status data for the overlay
+|   |-- config.py              settings + JSON loading + validation
+|   |-- model_manager.py       model download
+|   |-- platform_utils.py      screen size, macOS permission checks
+|   |-- fps.py                 FPS counter
+|   `-- errors.py              custom exceptions
+|
+|-- config/
+|   `-- default_config.json    every setting with its default value
+|
+|-- models/
+|   `-- .gitkeep               the model is downloaded here (not committed)
+|
+|-- tests/                     no webcam needed
+|   |-- helpers.py             synthetic hands + fake mouse
+|   |-- test_gestures.py       gestures, pinch, pause, debouncing
+|   |-- test_coordinate_mapping.py
+|   |-- test_smoothing.py
+|   |-- test_cursor_controller.py   clicks, drag, right click, scroll, safety
+|   |-- test_config.py
+|   |-- test_model_manager.py
+|   |-- test_fps.py
+|   `-- test_app_pipeline.py   whole app with fake camera/tracker/mouse
+|
+|-- scripts/
+|   |-- setup.sh               one-command setup
+|   `-- run.sh                 start using the venv
+|
+|-- docs/
+|   |-- installation.md
+|   |-- macos_permissions.md
+|   |-- configuration.md
+|   `-- architecture.md
+|
+`-- .github/workflows/tests.yml    runs the tests on GitHub
+```
+
+## Installation
+
+You need a Mac with a webcam, **Python 3.10, 3.11 or 3.12**, and Git. Check your Python version:
 
 ```bash
-git clone https://github.com/wahwaeknoor-2008/AirTouch.git
+python3 --version
+```
+
+If it is 3.13 or newer, install 3.12 alongside it (it does not replace anything). MediaPipe does not support newer
+versions yet:
+
+```bash
+brew install python@3.12
+```
+
+Then, in the **Terminal**:
+
+```bash
+# 1. Get the code (replace YOUR_REPOSITORY_URL with the URL of YOUR GitHub repository)
+git clone YOUR_REPOSITORY_URL
 cd AirTouch
-```
 
-Replace `YOUR_REPOSITORY_URL` with your actual GitHub clone URL.
+# 2. Create and activate a virtual environment
+python3.12 -m venv venv
+source venv/bin/activate
 
-### 2. Create a virtual environment and install dependencies
-
-Recommended Python 3.13 commands:
-
-```bash
-python3.13 -m venv .venv
-source .venv/bin/activate
+# 3. Install the dependencies
 python -m pip install --upgrade pip
-python -m pip install -e ".[dev]"
+pip install -r requirements.txt
+
+# 4. Download the hand model (about 8 MB, one time)
+python air_mouse.py --download-model
 ```
 
-You can also use the setup script:
+Or let the helper script do steps 2-4: `bash scripts/setup.sh`.
+
+Full guide with explanations: [docs/installation.md](docs/installation.md).
+
+## Starting AirTouch
+
+Always **try the dry run first** - it shows the camera preview and logs what would happen, without touching your mouse:
 
 ```bash
-./scripts/setup.sh
+source venv/bin/activate        # once per new Terminal window
+python air_mouse.py --dry-run
 ```
 
-If your Python 3.13 executable has a different name, run the script with `PYTHON_BIN=/path/to/python`.
-
-### 3. Grant macOS permissions
-
-Follow [`docs/macos_permissions.md`](docs/macos_permissions.md). The terminal or editor used to run AirTouch may need Camera and Accessibility permissions.
-
-### 4. Launch AirTouch
+When the hand tracking looks good, run it for real:
 
 ```bash
-source .venv/bin/activate
-python -m airtouch.app
+python air_mouse.py
 ```
 
-Or:
+Useful options (`python air_mouse.py --help` lists them all):
 
 ```bash
-./scripts/run.sh
+python air_mouse.py --sensitivity 1.5      # faster cursor
+python air_mouse.py --smoothing 0.75       # steadier cursor
+python air_mouse.py --camera 1             # use a different camera
+python air_mouse.py --config my.json       # use another config file
+python air_mouse.py -v                     # extra debug output
 ```
 
-The first launch downloads the MediaPipe hand model automatically. You may also download it ahead of time:
+**To quit:** click the AirTouch window and press **Q** or **ESC**, or press **Ctrl+C** in the Terminal.
 
-```bash
-python scripts/download_model.py
-```
+## Gesture reference
 
-## First-time usage tips
+| Action | Gesture | Preview status | Notes |
+|--------|---------|----------------|-------|
+| **Move cursor** | Point with your index finger (any relaxed hand pose works) | `ACTIVE` | The cursor follows your index fingertip. |
+| **Left click** | Touch **thumb + index** fingertips together, then let go | `LEFT CLICK` | One click per pinch, delivered when you release a *quick* pinch. |
+| **Drag and drop** | Pinch **thumb + index** and **keep holding** (about 0.4 s), move your hand, then let go | `DRAGGING` | The button is pressed while you hold and released when you separate your fingers. |
+| **Right click** | Touch **thumb + middle** fingertips together | `RIGHT CLICK` | One click per pinch, delivered as soon as the pinch is recognised. |
+| **Scroll** | Raise **index + middle** fingers, fold ring + pinky ("peace sign"), then move your hand **up or down** | `SCROLLING` | Hand up scrolls up (flip with `scroll.invert`). The cursor stays still. |
+| **Pause** | Close your hand into a **fist** | `PAUSED` | Cursor, clicks and scrolling are off and any held button is released. Open your hand to resume. |
+| *(no hand)* | - | `NO HAND DETECTED` | Nothing happens; a drag is released if the hand stays lost. |
 
-- Place the camera at roughly eye level, about an arm's length away.
-- Keep your hand and fingers visible inside the camera frame.
-- Use even lighting and avoid a bright window directly behind your hand.
-- Start with your palm facing the camera.
-- Move slowly at first; cursor smoothing is enabled by default.
-- The grey rectangle in the preview is the active movement region. Move your fingertip within it to cover the desktop.
-- To drag, pinch thumb and index finger, move the hand, then separate the fingers to release.
+**Gesture priority** (when poses overlap, the first matching rule wins):
+
+1. Fist -> pause
+2. Thumb + index or thumb + middle pinch (the *closer* one wins; a pinch is not switched unless the other is clearly closer)
+3. Peace sign -> scroll
+4. Anything else -> move
+
+Tips:
+
+- Hold your hand about an arm's length from the camera with good light on it, palm facing the camera.
+- For left clicks keep your middle, ring and pinky fingers relaxed and *open* - a tight fist-like pose is read as PAUSE.
+- Move steadily and wait for the `LEFT CLICK` label; the click happens when you release the pinch.
+- Reach for the screen corners with the grey rectangle, not the camera edge.
+
+## The preview window
+
+| Element | Meaning |
+|---------|---------|
+| Big word (top left) | `ACTIVE`, `PAUSED`, `LEFT CLICK`, `RIGHT CLICK`, `DRAGGING`, `SCROLLING` or `NO HAND DETECTED` |
+| Gesture / Tracking | What the recogniser sees and whether a hand is tracked |
+| Cursor | `FOLLOWING`, `HOLDING` (frozen during a click), `PAUSED` or `OFF`, plus screen coordinates |
+| FPS | Frames processed per second |
+| Speed / Smooth / Scroll | Current live settings |
+| Hand skeleton + ringed fingertip | The tracked hand and the point that drives the cursor |
+| Grey rectangle | The active region mapped onto your screen |
+
+Keys (click the preview window first):
+
+| Key | Action |
+|-----|--------|
+| `Q` / `ESC` | Quit safely |
+| `SPACE` | Pause / resume manually |
+| `[` `]` | Smoothing down / up |
+| `-` `=` | Cursor speed down / up |
+| `,` `.` | Scroll speed down / up |
+| `D` | Show pinch distances (for tuning) |
+| `H` | Show / hide help |
+
+## macOS permissions
+
+AirTouch needs two permissions, given to the app you start it from (Terminal, iTerm, VS Code...):
+
+- **Camera** - *System Settings > Privacy & Security > Camera*
+- **Accessibility** - *System Settings > Privacy & Security > Accessibility* (so AirTouch may move the mouse)
+
+After switching a permission on, **quit the terminal app completely (Cmd+Q) and reopen it**. AirTouch checks the
+Accessibility permission at start-up and explains what to do if it is missing. Step-by-step help:
+[docs/macos_permissions.md](docs/macos_permissions.md).
 
 ## Configuration
 
-Edit `config.json` to tune the experience. Changes take effect the next time AirTouch starts.
-
-| Setting | Default | Purpose |
-| --- | ---: | --- |
-| `camera_index` | `0` | Camera device index |
-| `camera_width` / `camera_height` | `1280` / `720` | Requested camera resolution |
-| `mirror_view` | `true` | Mirror the preview and tracking coordinates |
-| `active_margin_x` / `active_margin_y` | `0.12` | Ignore the outer camera-frame edges |
-| `smoothing` | `0.28` | Cursor smoothing; higher is faster, lower is steadier |
-| `pinch_threshold` | `0.34` | Thumb/finger distance threshold relative to palm width |
-| `scroll_sensitivity` | `650.0` | Vertical scrolling response |
-| `scroll_dead_zone` | `0.0015` | Ignore tiny hand movements while scrolling |
-| `hand_detection_confidence` | `0.6` | Minimum initial detection confidence |
-| `hand_presence_confidence` | `0.6` | Minimum hand-presence confidence |
-| `hand_tracking_confidence` | `0.6` | Minimum tracking confidence |
-| `max_hands` | `1` | One tracked hand is supported in v0.1.0 |
-
-If your cursor feels jittery, lower `smoothing` a little (for example, `0.20`). If it feels too slow to catch up, raise it (for example, `0.40`). If pinches are not detected consistently, adjust `pinch_threshold` in small increments.
-
-## Tests
-
-The unit tests do not open a webcam or control the real mouse. Run them with:
+AirTouch works out of the box. To change settings, copy the template and edit your copy:
 
 ```bash
-source .venv/bin/activate
-pytest
+cp config/default_config.json config/airtouch.json
 ```
 
-## Repository structure
+`config/airtouch.json` is loaded automatically and is ignored by git. Example (you only need the lines you change):
 
-```text
-AirTouch/
-├── .github/workflows/tests.yml
-├── docs/
-│   ├── installation.md
-│   └── macos_permissions.md
-├── scripts/
-│   ├── test_cameras.py
-│   ├── download_model.py
-│   ├── run.sh
-│   └── setup.sh
-├── src/airtouch/
-│   ├── app.py
-│   ├── camera.py
-│   ├── config.py
-│   ├── coordinate_mapper.py
-│   ├── cursor_controller.py
-│   ├── gesture_recognizer.py
-│   ├── hand_tracker.py
-│   ├── model_manager.py
-│   ├── overlay.py
-│   └── smoothing.py
-├── tests/
-├── config.json
-├── LICENSE
-├── pyproject.toml
-└── requirements.txt
+```json
+{
+  "cursor": { "sensitivity": 1.4, "smoothing": 0.7 },
+  "scroll": { "sensitivity": 400, "invert": true },
+  "camera": { "width": 640, "height": 480 }
+}
 ```
 
-## Troubleshooting
+Typos are caught: `Unknown setting 'cursor.smothing'. Did you mean 'smoothing'?`
 
-### The webcam stops returning frames or AirTouch selects the iPhone
+Every setting is explained in [docs/configuration.md](docs/configuration.md).
 
-macOS may expose an iPhone using Continuity Camera as a camera device. To identify the MacBook's built-in camera:
+## Tuning your experience
 
-1. Close apps that may be using the camera (such as FaceTime, Photo Booth, Zoom, or browser video-call tabs).
-2. Run `python scripts/test_cameras.py`.
-3. Look at each preview. Press `N` or `Space` to test the next camera; press `Q` when you have identified the MacBook's built-in camera.
-4. Open `config.json` and change `"camera_index": 0` to the index you identified.
-5. Save the file and launch AirTouch again.
+Start with the **live keys** in the preview window, then copy values you like into `config/airtouch.json`.
 
-If you do not want to use the iPhone as a webcam, turn off **Continuity Camera** on the iPhone under **Settings → General → AirPlay & Continuity → Continuity Camera**.
-
-### The webcam does not open
-
-- Check **System Settings → Privacy & Security → Camera**.
-- Allow Camera access for Terminal, iTerm, VS Code, or whichever app runs Python.
-- Check `camera_index` in `config.json` if you have multiple cameras.
-- Quit and reopen the app after changing macOS permissions.
-
-### The cursor does not move
-
-- Follow the Accessibility steps in [`docs/macos_permissions.md`](docs/macos_permissions.md).
-- Confirm you launched AirTouch from the terminal/editor that received permission.
-- Try opening and closing the app after enabling permission.
-
-### The model cannot download
-
-- Check your internet connection and try again.
-- The model is cached at `~/.cache/airtouch/models/hand_landmarker.task`.
-- You can remove a partial download and restart; AirTouch downloads to a temporary file and then moves it into place.
-
-### Cursor movement is inverted or feels unnatural
-
-- `mirror_view` defaults to `true`, which usually feels natural for a selfie-style webcam.
-- If you change it to `false`, the camera view and cursor direction may feel different. The mapper follows the displayed frame coordinates.
-
-### Camera is very slow
-
-- Reduce `camera_width` and `camera_height` to `960` and `540`.
-- Close other applications using the webcam.
-- Ensure the computer is not in Low Power Mode if performance is poor.
+| Problem | Try |
+|---------|-----|
+| Cursor shakes | Raise smoothing (`]`) or `cursor.deadzone_px` |
+| Cursor feels laggy | Lower smoothing (`[`) |
+| Cursor too slow / fast | `-` / `=` or `cursor.sensitivity` |
+| Clicks trigger by accident | Lower `gestures.pinch_threshold` (e.g. 0.25) |
+| Hard to click | Raise `gestures.pinch_threshold` (e.g. 0.35). Press `D` to see your real pinch numbers: touching fingertips should show a value clearly below the threshold. |
+| Pointing keeps pausing | Lower `gestures.finger_extended_ratio` (e.g. 1.0) |
+| Drag starts too late / early | `gestures.drag_hold_seconds` |
+| Scrolling too fast / slow / backwards | `,` `.` or `scroll.sensitivity`, `scroll.invert` |
 
 ## Safety and privacy
 
-- AirTouch is experimental. Keep a physical mouse or trackpad available.
-- Use the fist gesture, `Space`, or `Q`/`Esc` to pause or stop.
-- The application releases a held left mouse button on normal exit and common error paths.
-- Do not use the first prototype for safety-critical or high-stakes actions.
-- Webcam frames are not recorded or uploaded by AirTouch. MediaPipe processes the input locally; consult Google's MediaPipe privacy documentation for information about MediaPipe Tasks metrics.
+**Safety**
 
-## Roadmap
+- Mouse buttons are released when you leave a pinch, pause, lose your hand, lose the camera, quit, press Ctrl+C,
+  or when the program crashes with an error.
+- Clicks have cooldowns, gestures are debounced, and the cursor can never move more than `max_step_px` per frame
+  or leave the screen - no sudden jumps.
+- If the camera disconnects AirTouch makes the mouse safe first, then tries to reconnect.
+- The one thing no program can catch is being force-killed (`kill -9`, power loss). If that happens mid-drag,
+  just click once with your real mouse/trackpad.
 
-### v0.1.0 — Initial prototype
-- [x] Index-finger cursor movement
-- [x] Cursor smoothing and active-area mapping
-- [x] Thumb/index pinch click and drag
-- [x] Thumb/middle pinch right-click
-- [x] Two-finger scrolling
-- [x] Fist and keyboard pause
-- [x] Webcam overlay and FPS display
-- [x] Unit tests for core gesture and mapping logic
+**Privacy**
 
-### v0.2.0 — Usability improvements
-- [ ] Calibration wizard
-- [ ] On-screen settings panel
-- [ ] Better gesture calibration across hand orientations
-- [ ] Configurable gesture bindings
-- [ ] Improved scroll inertia and tuning
+- Camera frames are processed **locally** and held in memory only for the moment they are analysed.
+- AirTouch **never saves or uploads** video or images.
+- The only network access is the one-time download of the open hand model from Google's model storage.
 
-### v0.3.0 — Desktop experience
-- [ ] Menu-bar application
-- [ ] Start/stop hotkey outside the preview window
-- [ ] Per-user profiles
-- [ ] Windows and Linux support
+## Running the tests
 
-### Future — HoloRoom integration
-- [ ] Gesture-based manipulation of 3D objects
-- [ ] Navigate reconstructed spaces with hand gestures
-- [ ] VR and immersive interaction experiments
+No webcam is needed - the tests use made-up hand coordinates and a fake mouse.
 
-## License
+```bash
+python -m unittest discover -s tests -v      # built in
+pytest                                       # optional: pip install -r requirements-dev.txt
+```
 
-AirTouch is released under the MIT License. See [`LICENSE`](LICENSE).
+What is covered: gesture recognition, pinch detection, pause (fist) detection, debouncing, coordinate mapping,
+smoothing, left click / drag / right click / scroll behaviour, the mouse-release safety net, configuration
+validation, model download handling, and the whole app loop with fake hardware.
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---------|-----|
+| `No matching distribution found for mediapipe` or NumPy build errors during install | Your Python is too new. Use 3.10 - 3.12: `brew install python@3.12`, then `python3.12 -m venv venv`. |
+| `Could not open camera number 0` / no pictures | Grant **Camera** permission to your terminal app, then Cmd+Q and reopen it. Close FaceTime/Zoom/browsers that use the camera. Try `--camera 1`. See [docs/macos_permissions.md](docs/macos_permissions.md). |
+| Preview works but the **cursor does not move** | Grant **Accessibility** permission to your terminal app, then Cmd+Q and reopen it. |
+| `CERTIFICATE_VERIFY_FAILED` while downloading the model | Python from python.org: run `Install Certificates.command` in `/Applications/Python 3.x/`. Or download the model by hand using the link in the error message and put it in `models/`. |
+| `NO HAND DETECTED` even though your hand is visible | Improve the lighting, hold your hand at arm's length facing the camera, or lower `tracking.min_detection_confidence` to 0.5. |
+| Cursor moves the wrong way left/right | Make sure `camera.mirror` is `true` (the default). |
+| ESC / Q do nothing | The preview window must be focused: click on it first, or press Ctrl+C in the Terminal. |
+| Cursor only covers part of a multi-monitor setup | Version 1.0 controls the **main display** only. |
+| Screen size detected wrongly | Set `cursor.screen_width` and `cursor.screen_height` in your config. |
+| Low FPS / warm laptop | Keep `camera.width/height` at 640x480, close other camera apps, and make sure the Mac is not in Low Power mode. |
+| Something else | Run `python air_mouse.py --dry-run -v` and read the messages; then open a GitHub issue with them. |
+
+## Future development roadmap
+
+The architecture is built so these can be added without rewriting what exists (see
+[docs/architecture.md](docs/architecture.md#where-the-roadmap-plugs-in)).
+
+- [x] **Version 1.0** - finger cursor, left click, right click, drag and drop, scrolling, pause gesture.
+- [ ] **Version 2.0** - two-hand gestures, volume and brightness control, media controls, window switching,
+  gesture-based keyboard shortcuts.
+- [ ] **Version 3.0** - custom gesture configuration, desktop application and settings dashboard,
+  user-defined gestures, Windows and Linux support.
+- [ ] **Version 4.0** - integration with the future *HoloRoom* project: control 3D objects with hand gestures,
+  navigate virtual environments without a physical mouse, VR / immersive interaction where technically feasible.
+
+Smaller ideas: a global hotkey to stop AirTouch even when the preview window is not focused, multi-monitor support,
+a double-click gesture, per-user calibration.
+
+## Contributing and license
+
+Contributions are welcome - read [CONTRIBUTING.md](CONTRIBUTING.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+
+AirTouch is released under the [MIT License](LICENSE). The hand landmark model is Google's MediaPipe model
+(Apache-2.0) and is downloaded separately.

@@ -1,3 +1,4 @@
-"""AirTouch: a webcam-based air mouse."""
+"""AirTouch - control your computer with the movement of your fingers."""
 
-__version__ = "0.1.0"
+__version__ = "1.0.0"
+__all__ = ["__version__"]

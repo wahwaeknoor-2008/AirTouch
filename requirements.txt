@@ -1,7 +1,12 @@
-# Python 3.13 is recommended for the first AirTouch release.
-mediapipe==1.2.3
-opencv-contrib-python>=4.10,<5
-numpy>=1.26,<3
-pynput>=1.8,<2
-certifi>=2024.2.2
-websockets>=14,<17
+# Runtime dependencies for AirTouch.
+#
+# This is a known-compatible set for Python 3.10 - 3.12 (3.12 recommended).
+#   * mediapipe 0.10.21 needs numpy < 2 and brings in opencv-contrib-python.
+#   * opencv-contrib-python is used INSTEAD of opencv-python on purpose:
+#     both provide the same "cv2" module, and installing the two side by side
+#     causes confusing import errors.  Contrib is a superset of regular OpenCV.
+#   * pynput installs the macOS "pyobjc" pieces it needs automatically.
+mediapipe==0.10.21
+numpy==1.26.4
+opencv-contrib-python==4.11.0.86
+pynput>=1.7.7,<2

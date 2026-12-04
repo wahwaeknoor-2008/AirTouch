@@ -1,33 +1,66 @@
 # macOS permissions
 
-AirTouch uses the webcam for hand tracking and sends mouse events to your Mac. Webcam frames are processed locally by the application and are not saved by AirTouch.
+macOS protects your camera and your mouse. AirTouch needs **two** permissions, and both are given to
+the **app you launch AirTouch from** (Terminal, iTerm2, VS Code, PyCharm, ...), *not* to Python itself.
 
-## 1. Camera permission
+| Permission | Why AirTouch needs it | Where to grant it |
+|------------|----------------------|--------------------|
+| **Camera** | To see your hand | System Settings > Privacy & Security > **Camera** |
+| **Accessibility** | To move the cursor, click and scroll | System Settings > Privacy & Security > **Accessibility** |
 
-1. Start AirTouch from Terminal or VS Code.
-2. When macOS asks whether the app may access the camera, choose **Allow**.
-3. If you previously denied access, open **System Settings → Privacy & Security → Camera**.
-4. Enable camera access for the app that launches Python (for example, Terminal, iTerm, or Visual Studio Code).
-5. Quit and reopen that app before trying again.
+AirTouch never records or uploads video. See the Privacy section of the [README](../README.md).
 
-## 2. Accessibility permission for mouse control
+## Camera permission
 
-macOS may require Accessibility permission before Python can control the pointer.
+1. Run `python air_mouse.py --dry-run`.
+2. macOS shows *"Terminal would like to access the camera"* - click **OK**.
+3. If you clicked *Don't Allow* earlier, or no dialog appeared:
+   1. Open **System Settings > Privacy & Security > Camera**.
+   2. Switch **on** your terminal app (Terminal / iTerm / VS Code ...).
+   3. Quit that app completely with **Cmd+Q** and open it again - the permission only applies to newly started apps.
+4. Run AirTouch again.
 
-1. Open **System Settings → Privacy & Security → Accessibility**.
-2. Enable the application that launches Python, usually Terminal, iTerm, or Visual Studio Code.
-3. If the application is not listed, use the **+** control to add it from Applications.
-4. Quit and reopen the terminal/editor, then start AirTouch again.
+Symptoms of a missing camera permission: AirTouch prints *"Could not open camera number 0"* or
+*"The camera opened but did not deliver any pictures"*.
 
-The exact permission entry can depend on how Python was installed and which application launched it. Do not grant permission to an unfamiliar executable. Only enable the application you intentionally use to run this project.
+## Accessibility permission
 
-## 3. Accessibility troubleshooting
+1. Run `python air_mouse.py`.
+2. AirTouch checks the permission. If it is missing, macOS shows a dialog with an
+   **Open System Settings** button and AirTouch prints instructions, then exits.
+3. In **System Settings > Privacy & Security > Accessibility**, switch **on** your terminal app.
+   If it is not listed, click **+** and add it from the *Applications* folder
+   (Terminal lives in *Applications > Utilities*).
+4. Quit the terminal app completely (**Cmd+Q**), reopen it, `cd` back into the project,
+   re-activate the environment (`source venv/bin/activate`) and start AirTouch again.
 
-- Confirm the virtual environment is active before starting AirTouch.
-- Run the program from the same terminal/editor that you enabled in Accessibility settings.
-- Restart that terminal/editor after changing permissions.
-- If permission controls are managed by an organization, contact the device administrator.
+Symptom of a missing Accessibility permission *without* the check (for example when using
+`--skip-permission-check`): the preview works and gestures are recognised, but **the cursor does not move**.
 
-## 4. Stop immediately
+## Which app do I grant it to?
 
-Press **Q** or **Esc** while the AirTouch preview window is focused, or press **Ctrl+C** in Terminal. AirTouch releases a held left mouse button during normal shutdown and common error paths.
+The app that *started* AirTouch:
+
+* Started it from the **Terminal** app -> grant Terminal.
+* Started it from **VS Code's built-in terminal** -> grant Visual Studio Code.
+* Started it from **iTerm2** -> grant iTerm.
+
+If you switch terminals later, grant the new one too.
+
+## Resetting a stuck permission
+
+If a permission looks enabled but does not work, remove your terminal app from the list with the **-** button,
+add it again, and restart the app. As a last resort you can reset the Camera permission list from the Terminal:
+
+```bash
+tccutil reset Camera
+```
+
+(macOS will ask again the next time an app wants the camera.)
+
+## Staying in control
+
+* **Ctrl+C** in the Terminal always stops AirTouch (and releases any held mouse button).
+* Click the AirTouch preview window and press **Q** or **ESC**.
+* Close your fist to pause cursor control without quitting.
+* `python air_mouse.py --dry-run` never touches the mouse.

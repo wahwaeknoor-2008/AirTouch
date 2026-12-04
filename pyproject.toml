@@ -1,50 +1,48 @@
 [build-system]
-requires = ["setuptools>=69", "wheel"]
+requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "airtouch"
-version = "0.1.0"
-description = "A webcam-based air mouse controlled by finger gestures."
+version = "1.0.0"
+description = "Control your computer with the movement of your fingers - a webcam-based air mouse."
 readme = "README.md"
-requires-python = ">=3.11,<3.14"
-license = { file = "LICENSE" }
-authors = [{ name = "AirTouch Contributors" }]
-keywords = ["computer-vision", "mediapipe", "gesture-control", "air-mouse"]
+license = { text = "MIT" }
+requires-python = ">=3.10,<3.13"
+authors = [{ name = "YOUR NAME" }]
+keywords = ["air mouse", "hand tracking", "mediapipe", "opencv", "gesture control"]
 classifiers = [
-  "Development Status :: 3 - Alpha",
-  "Environment :: MacOS X",
-  "Intended Audience :: Developers",
-  "License :: OSI Approved :: MIT License",
-  "Programming Language :: Python :: 3.11",
-  "Programming Language :: Python :: 3.12",
-  "Programming Language :: Python :: 3.13",
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Education",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: MacOS",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Image Recognition",
 ]
+# Keep these in sync with requirements.txt.
 dependencies = [
-  "mediapipe==1.2.3",
-  "opencv-contrib-python>=4.10,<5",
-  "numpy>=1.26,<3",
-  "pynput>=1.8,<2",
-  "certifi>=2024.2.2",
-  "websockets>=14,<17",
+    "mediapipe>=0.10.21,<0.11",
+    "numpy>=1.26,<2",
+    "opencv-contrib-python>=4.8,<4.12",
+    "pynput>=1.7.7,<2",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8,<10", "ruff>=0.9,<1"]
+dev = ["pytest>=7.4"]
 
 [project.scripts]
-airtouch = "airtouch.app:main"
+airtouch = "airtouch.cli:main"
 
-[tool.setuptools]
-package-dir = {"" = "src"}
+[project.urls]
+Homepage = "https://github.com/YOUR_USERNAME/AirTouch"
+Issues = "https://github.com/YOUR_USERNAME/AirTouch/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.pytest.ini_options]
-pythonpath = ["src"]
 testpaths = ["tests"]
-
-[tool.ruff]
-line-length = 100
-target-version = "py311"
+pythonpath = ["src", "tests"]

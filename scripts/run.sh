@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
+# Start AirTouch using the virtual environment created by scripts/setup.sh.
+#   bash scripts/run.sh            # normal
+#   bash scripts/run.sh --dry-run  # any option is passed through to AirTouch
 set -euo pipefail
+cd "$(dirname "$0")/.."
 
-if [[ ! -d ".venv" ]]; then
-  echo "Virtual environment not found. Run ./scripts/setup.sh first." >&2
-  exit 1
+if [ ! -f venv/bin/activate ]; then
+    echo "No virtual environment found. Run:  bash scripts/setup.sh"
+    exit 1
 fi
 
 # shellcheck disable=SC1091
-source .venv/bin/activate
-python -m airtouch.app "$@"
+source venv/bin/activate
+exec python air_mouse.py "$@"
