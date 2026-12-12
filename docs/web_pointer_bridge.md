@@ -81,21 +81,21 @@ The companion prints a **one-time session token**. Leave this Terminal window op
 ## 4. Connect the website to your Mac
 
 1. In Chrome, open [AirTouch Web](https://air-touch-alpha.vercel.app).
-2. Allow camera access when Chrome asks.
-3. Click **Start camera & tracking** and wait for the hand tracker to start.
-4. Scroll to **Mac Desktop Bridge**.
-5. Paste the one-time token printed in your Mac's Terminal into **One-Time Session Token**.
-6. Click **Connect Mac pointer**.
+2. Choose **Start camera** and allow camera access when Chrome asks.
+3. Wait for the tracker to load. You can practice with **Cursor test** before connecting your Mac.
+4. Choose **Connect** beside **Mac pointer**.
+5. Paste the one-time token printed in Terminal into **Session token**.
+6. Choose **Connect Mac pointer**. While connected, a tracked hand controls the system pointer.
 7. If Chrome asks to allow the website to access the local network or loopback connection, choose **Allow**.
 
-When the bridge reports **CONNECTED**, point with your index finger to move your Mac pointer. Touch your thumb and index fingertip together to press the left mouse button; separate them to release it. Holding the pinch while moving performs click-and-drag.
+When the companion reports **Connected to this Mac**, close the dialog and point with your index finger to move your Mac pointer. Touch your thumb and index fingertip together to press the left mouse button; separate them to release it. Holding the pinch while moving performs click-and-drag.
 
 The browser's camera processing stays in the browser. The local bridge receives pointer coordinates and the left-button state; it does not receive camera frames or video.
 
 ## 5. Disconnect safely
 
-- Click **Disconnect Mac pointer** on the website when you are finished.
-- Stop the camera session.
+- Choose **Stop camera** to stop tracking and release a held click.
+- Choose **Manage** beside **Mac pointer**, then **Disconnect Mac pointer**.
 - Press **Ctrl+C** in the Terminal window running the companion.
 
 The companion releases a held left mouse button when the browser disconnects or the companion stops.

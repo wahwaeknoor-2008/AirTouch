@@ -272,7 +272,7 @@ python air_mouse.py -v                     # extra debug output
 
 Want to try the browser edition and control the pointer on your own Mac? Open the
 [AirTouch Web demo](https://air-touch-alpha.vercel.app), then run the small local companion on that same Mac.
-The companion prints a one-time token that you paste into the page's **Mac Desktop Bridge** panel.
+Select **Connect** beside **Mac pointer**, then paste the session token printed by the companion.
 
 ~~~bash
 source venv/bin/activate
@@ -286,6 +286,18 @@ origin, and requires the one-time token. Never share or publish that token.
 Follow the complete [step-by-step Web companion guide](docs/web_pointer_bridge.md) before connecting. The Web bridge
 currently supports index-finger cursor movement and thumb/index pinch press-and-release, including click-and-drag.
 The native desktop app has the broader gesture set documented below.
+
+### Run the website locally
+
+In `web/`, use Node.js 22 or 24 and npm. Run `npm ci` followed by `npm run dev`.
+Open the localhost URL printed by Vite. Choose **Start camera** to load the tracker,
+then move the orange cursor to **Pinch here** and pinch to test a click.
+The cursor test works without Python. Connecting a real Mac pointer requires HTTPS
+and the companion setup above.
+
+Run `npm run build` to type-check and build the site into `web/dist/`.
+For browser tests, run `npx playwright install chromium` once, then `npm test`.
+The tests use simulated camera input and a mock companion, so they never move the system pointer.
 
 ## Gesture reference
 
@@ -405,8 +417,9 @@ Start with the **live keys** in the preview window, then copy values you like in
 
 - **Native desktop app:** camera frames are processed locally and held in memory only for the moment they are analysed.
   AirTouch does not save or upload video or images. The hand landmark model is downloaded separately from Google's model storage.
-- **Web edition:** hand tracking runs in the browser. The browser loads the hand-tracking code and model from their configured
-  CDN/model hosts; camera frames are not sent to the local companion. Only normalized pointer coordinates and the
+- **Web edition:** hand tracking runs in the browser. After camera access is granted, the browser loads the tracker from the site
+  and downloads the hand model from Google. MediaPipe may send limited usage and performance metrics.
+  Camera frames stay on the device. Only normalized pointer coordinates and the
   left-button state are sent to the companion over the local WebSocket connection.
 - The local companion listens on `127.0.0.1:8765`, checks the configured website origin, and requires a newly generated
   one-time token. Do not share the token or expose the companion port to your network.

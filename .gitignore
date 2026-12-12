@@ -26,3 +26,8 @@ models/*.task
 .idea/
 .vscode/
 *.swp
+
+# Web dependencies
+node_modules/
+web/test-results/
+web/playwright-report/
